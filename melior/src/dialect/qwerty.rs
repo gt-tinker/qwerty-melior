@@ -22,7 +22,8 @@ use qwerty_mlir_sys::{
     mlirQwertyBasisAttrGetDim, mlirQwertyBasisElemAttrGetFromRevolve,
     mlirQwertyBasisElemAttrGetFromStd, mlirQwertyBasisElemAttrGetFromVeclist,
     mlirQwertyBasisVectorAttrGet, mlirQwertyBasisVectorAttrGetHasPhase,
-    mlirQwertyBasisVectorListAttrGet, mlirQwertyBitBundleTypeGet, mlirQwertyBuiltinBasisAttrGet,
+    mlirQwertyBasisVectorListAttrGet, mlirQwertyBasisVectorTreeAttrGet,
+    mlirQwertyBitBundleTypeGet, mlirQwertyBuiltinBasisAttrGet,
     mlirQwertyFunctionTypeGet, mlirQwertyFunctionTypeGetFunctionType, mlirQwertyQBundleTypeGet,
     mlirQwertySuperposAttrGet, mlirQwertySuperposElemAttrGet,
 };
@@ -43,6 +44,19 @@ pub enum PrimitiveBasis {
     Y,
     Z,
     Bell,
+}
+
+/// Corresponds to qwerty::BasisVectorTreeKindAttr
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BasisVectorTreeKind {
+    ZeroVector,
+    OneVector,
+    PadVector,
+    TargetVector,
+    VectorUnit,
+    VectorTilt,
+    UniformVectorSuperpos,
+    VectorTensor,
 }
 
 // Types
@@ -277,8 +291,10 @@ pub struct BasisVectorListAttribute<'c> {
 }
 
 impl<'c> BasisVectorListAttribute<'c> {
-    /// Creates a qwerty::BasisVectorListAttr.
-    pub fn new(context: &'c Context, vectors: &[BasisVectorAttribute<'c>]) -> Self {
+    /// Creates a qwerty::BasisVectorListAttr. The list's elements are
+    /// recursive tree vectors (BasisVectorTreeAttr), mirroring the AST
+    /// `Vector` type.
+    pub fn new(context: &'c Context, vectors: &[BasisVectorTreeAttribute<'c>]) -> Self {
         unsafe {
             Self::from_raw(mlirQwertyBasisVectorListAttrGet(
                 context.to_raw(),
@@ -293,6 +309,45 @@ attribute_traits!(
     BasisVectorListAttribute,
     is_qwerty_basis_vector_list,
     "qwerty basis vector list"
+);
+
+/// qwerty::BasisVectorTreeAttr
+#[derive(Clone, Copy)]
+pub struct BasisVectorTreeAttribute<'c> {
+    attribute: Attribute<'c>,
+}
+
+impl<'c> BasisVectorTreeAttribute<'c> {
+    /// Creates a qwerty::BasisVectorTreeAttr.
+    pub fn new(
+        context: &'c Context,
+        kind: BasisVectorTreeKind,
+        tilt: Option<f64>,
+        children: &[BasisVectorTreeAttribute<'c>],
+    ) -> Self {
+        // None -> dynamic phase (angle supplied at runtime as an op operand);
+        // Some(deg) -> constant angle baked into the attribute.
+        let (has_tilt, tilt_deg) = match tilt {
+            Some(deg) => (true, deg),
+            None => (false, 0.0),
+        };
+        unsafe {
+            Self::from_raw(mlirQwertyBasisVectorTreeAttrGet(
+                context.to_raw(),
+                kind as i64,
+                has_tilt,
+                tilt_deg,
+                children.len() as isize,
+                children.as_ptr() as *const _ as *const _,
+            ))
+        }
+    }
+}
+
+attribute_traits!(
+    BasisVectorTreeAttribute,
+    is_qwerty_basis_vector_tree,
+    "qwerty basis vector tree"
 );
 
 /// qwerty::BasisElemAttr
@@ -362,7 +417,7 @@ impl<'c> BasisAttribute<'c> {
     }
 }
 
-attribute_traits!(BasisAttribute, is_qwerty_basis_vector_list, "qwerty basis");
+attribute_traits!(BasisAttribute, is_qwerty_basis, "qwerty basis");
 
 from_subtypes!(
     Attribute,
@@ -371,6 +426,7 @@ from_subtypes!(
     ApplyRevolveGeneratorAttribute,
     BasisVectorAttribute,
     BasisVectorListAttribute,
+    BasisVectorTreeAttribute,
     BasisElemAttribute,
     BasisAttribute,
 );

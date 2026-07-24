@@ -66,6 +66,7 @@ pub trait AttributeLike<'c> {
         mlirAttributeIsAQwertyBuiltinBasis,
         mlirAttributeIsAQwertyBasisVector,
         mlirAttributeIsAQwertyBasisVectorList,
+        mlirAttributeIsAQwertyBasisVectorTree,
         mlirAttributeIsAQwertyBasisElem,
         mlirAttributeIsAQwertyBasis,
     );
